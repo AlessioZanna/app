@@ -196,17 +196,18 @@ export default function SongPage() {
         const newFileName = `beat_${Date.now()}.${fileExtension}`;
         const newFilePath = AUDIO_DIR + newFileName;
         
-        // Copy file to persistent Documents folder (BUG 1 FIX - don't use base64)
-        await FileSystem.copyAsync({
-          from: asset.uri,
-          to: newFilePath,
-        });
+        // Copy file to persistent Documents folder using helper function
+        const copySuccess = await copyFile(asset.uri, newFilePath);
         
-        // Save the file URI path instead of base64
-        await updateSong(id!, {
-          beatData: newFilePath,
-          beatName: asset.name || 'Beat',
-        });
+        if (copySuccess) {
+          // Save the file URI path
+          await updateSong(id!, {
+            beatData: newFilePath,
+            beatName: asset.name || 'Beat',
+          });
+        } else {
+          Alert.alert('Errore', 'Impossibile copiare il file beat');
+        }
       }
     } catch (error) {
       console.error('Error picking beat:', error);
