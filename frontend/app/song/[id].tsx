@@ -81,21 +81,29 @@ export default function SongPage() {
       if (beatSound) beatSound.unloadAsync();
       // Clear all debounce timers
       Object.values(debounceTimers.current).forEach(timer => clearTimeout(timer));
+      Object.values(titleDebounceTimers.current).forEach(timer => clearTimeout(timer));
     };
   }, [id]);
 
-  // Initialize local paragraph contents when song loads (BUG 3 FIX)
+  // Initialize local paragraph contents and titles when song loads
   useEffect(() => {
     if (currentSong?.paragraphs) {
       const contents: {[key: string]: string} = {};
+      const titles: {[key: string]: string} = {};
       currentSong.paragraphs.forEach(p => {
         // Only update if not already set or if from server (no local edits)
         if (localParagraphContents[p.id] === undefined) {
           contents[p.id] = p.content;
         }
+        if (localParagraphTitles[p.id] === undefined) {
+          titles[p.id] = p.title;
+        }
       });
       if (Object.keys(contents).length > 0) {
         setLocalParagraphContents(prev => ({...prev, ...contents}));
+      }
+      if (Object.keys(titles).length > 0) {
+        setLocalParagraphTitles(prev => ({...prev, ...titles}));
       }
     }
   }, [currentSong?.paragraphs]);
