@@ -18,7 +18,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Audio } from 'expo-av';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
-import { useSongStore, Paragraph } from '../store/songStore';
+import { useSongStore, Paragraph } from '../../src/store/songStore';
 
 const { width } = Dimensions.get('window');
 const COLORS = {
