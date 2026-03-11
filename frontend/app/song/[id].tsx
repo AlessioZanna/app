@@ -478,10 +478,8 @@ export default function SongPage() {
               <View style={styles.paragraphHeader}>
                 <TextInput
                   style={styles.paragraphTitle}
-                  value={paragraph.title}
-                  onChangeText={(text) =>
-                    updateParagraph(id!, paragraph.id, { title: text })
-                  }
+                  value={getParagraphTitle(paragraph.id, paragraph.title)}
+                  onChangeText={(text) => handleTitleChange(paragraph.id, text)}
                   placeholder="Titolo sezione"
                   placeholderTextColor={COLORS.textSecondary}
                 />
