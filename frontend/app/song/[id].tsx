@@ -38,12 +38,28 @@ const AUDIO_DIR = FileSystem.documentDirectory + 'audio/';
 // Ensure audio directory exists
 const ensureAudioDir = async () => {
   try {
-    // Try to create the directory - it will succeed if it doesn't exist
-    // or do nothing if it already exists (intermediates: true handles this)
     await FileSystem.makeDirectoryAsync(AUDIO_DIR, { intermediates: true });
   } catch (error) {
     // Directory might already exist, which is fine
     console.log('Audio directory ready');
+  }
+};
+
+// Helper function to copy file (replacing deprecated copyAsync)
+const copyFile = async (fromUri: string, toUri: string) => {
+  try {
+    // Read file as base64
+    const fileContent = await FileSystem.readAsStringAsync(fromUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    // Write file to new location
+    await FileSystem.writeAsStringAsync(toUri, fileContent, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    return true;
+  } catch (error) {
+    console.error('Error copying file:', error);
+    return false;
   }
 };
 
