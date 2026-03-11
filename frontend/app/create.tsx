@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { useSongStore } from './store/songStore';
+import { useSongStore } from '../src/store/songStore';
 
 const COLORS = {
   background: '#262626',
