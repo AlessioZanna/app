@@ -363,11 +363,34 @@ export default function SongPage() {
     }, 500);
   };
   
+  // Handle title change with debouncing (same pattern as content)
+  const handleTitleChange = (paragraphId: string, text: string) => {
+    // Update local state immediately for responsive UI
+    setLocalParagraphTitles(prev => ({...prev, [paragraphId]: text}));
+    
+    // Clear existing debounce timer for this title
+    if (titleDebounceTimers.current[paragraphId]) {
+      clearTimeout(titleDebounceTimers.current[paragraphId]);
+    }
+    
+    // Debounce the API update (500ms delay for smooth typing)
+    titleDebounceTimers.current[paragraphId] = setTimeout(() => {
+      updateParagraph(id!, paragraphId, { title: text });
+    }, 500);
+  };
+  
   // Get paragraph content - use local state if available, otherwise from server
   const getParagraphContent = (paragraphId: string, serverContent: string) => {
     return localParagraphContents[paragraphId] !== undefined 
       ? localParagraphContents[paragraphId] 
       : serverContent;
+  };
+  
+  // Get paragraph title - use local state if available, otherwise from server
+  const getParagraphTitle = (paragraphId: string, serverTitle: string) => {
+    return localParagraphTitles[paragraphId] !== undefined 
+      ? localParagraphTitles[paragraphId] 
+      : serverTitle;
   };
 
   const handleAddParagraph = () => {
