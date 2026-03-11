@@ -169,8 +169,19 @@ def test_songs_crud(results: TestResults):
         results.log_failure("GET Songs (after update)", f"Request failed: {data}")
         return
     
-    if len(data) != 1 or data[0]["id"] != song_id:
-        results.log_failure("GET Songs (after update)", "Song list should contain our created song")
+    # Find our song in the list
+    our_song = None
+    for song in data:
+        if song["id"] == song_id:
+            our_song = song
+            break
+    
+    if not our_song:
+        results.log_failure("GET Songs (after update)", "Our created song not found in song list")
+        return
+    
+    if our_song["status"] != "yellow" or not our_song["locked"] or not our_song["favorite"]:
+        results.log_failure("GET Songs (after update)", f"Song updates not reflected in list: status={our_song['status']}, locked={our_song['locked']}, favorite={our_song['favorite']}")
         return
     
     results.log_success("GET Songs (after update)")
