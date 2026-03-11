@@ -66,7 +66,10 @@ export default function SongPage() {
   
   // Local paragraph content state for smooth typing (BUG 3 FIX)
   const [localParagraphContents, setLocalParagraphContents] = useState<{[key: string]: string}>({});
+  // Local paragraph title state for smooth typing (NEW FIX)
+  const [localParagraphTitles, setLocalParagraphTitles] = useState<{[key: string]: string}>({});
   const debounceTimers = useRef<{[key: string]: NodeJS.Timeout}>({});
+  const titleDebounceTimers = useRef<{[key: string]: NodeJS.Timeout}>({});
 
   useEffect(() => {
     if (id) {
