@@ -154,19 +154,27 @@ export default function SongPage() {
         copyToCacheDirectory: true,
       });
 
-      if (!result.canceled && result.assets[0]) {
+      if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
-        // Read file as base64
-        const base64 = await FileSystem.readAsStringAsync(asset.uri, {
-          encoding: FileSystem.EncodingType.Base64,
+        
+        // Ensure audio directory exists
+        await ensureAudioDir();
+        
+        // Generate unique filename and copy to Documents folder for persistence
+        const fileExtension = asset.name?.split('.').pop() || 'mp3';
+        const newFileName = `beat_${Date.now()}.${fileExtension}`;
+        const newFilePath = AUDIO_DIR + newFileName;
+        
+        // Copy file to persistent Documents folder (BUG 1 FIX - don't use base64)
+        await FileSystem.copyAsync({
+          from: asset.uri,
+          to: newFilePath,
         });
         
-        const mimeType = asset.mimeType || 'audio/mpeg';
-        const beatData = `data:${mimeType};base64,${base64}`;
-        
+        // Save the file URI path instead of base64
         await updateSong(id!, {
-          beatData,
-          beatName: asset.name,
+          beatData: newFilePath,
+          beatName: asset.name || 'Beat',
         });
       }
     } catch (error) {
