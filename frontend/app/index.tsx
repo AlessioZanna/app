@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useSongStore } from './store/songStore';
+import { useSongStore } from '../src/store/songStore';
 
 const { width } = Dimensions.get('window');
 const COLORS = {
