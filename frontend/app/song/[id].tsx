@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -17,7 +17,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Audio } from 'expo-av';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
 import { useSongStore, Paragraph } from '../../src/store/songStore';
 
 const { width } = Dimensions.get('window');
@@ -30,34 +29,6 @@ const COLORS = {
   red: '#ff4d66',
   yellow: '#ffcc00',
   green: '#4cd964',
-};
-
-// Directory for storing audio files persistently
-const AUDIO_DIR = FileSystem.documentDirectory + 'audio/';
-
-// Ensure audio directory exists
-const ensureAudioDir = async () => {
-  try {
-    await FileSystem.makeDirectoryAsync(AUDIO_DIR, { intermediates: true });
-  } catch (error) {
-    // Directory might already exist, which is fine
-    console.log('Audio directory ready');
-  }
-};
-
-import * as FileSystem from 'expo-file-system';
-
-const copyFile = async (fromUri: string, toUri: string) => {
-  try {
-    await FileSystem.copyAsync({
-      from: fromUri,
-      to: toUri,
-    });
-    return true;
-  } catch (error) {
-    console.error('Error copying file:', error);
-    return false;
-  }
 };
 
 export default function SongPage() {
@@ -77,9 +48,8 @@ export default function SongPage() {
   const [beatPosition, setBeatPosition] = useState(0);
   const [beatDuration, setBeatDuration] = useState(0);
   
-  // Local paragraph content state for smooth typing (BUG 3 FIX)
+  // Local state for smooth typing
   const [localParagraphContents, setLocalParagraphContents] = useState<{[key: string]: string}>({});
-  // Local paragraph title state for smooth typing (NEW FIX)
   const [localParagraphTitles, setLocalParagraphTitles] = useState<{[key: string]: string}>({});
   const debounceTimers = useRef<{[key: string]: NodeJS.Timeout}>({});
   const titleDebounceTimers = useRef<{[key: string]: NodeJS.Timeout}>({});
@@ -88,11 +58,9 @@ export default function SongPage() {
     if (id) {
       fetchSong(id);
     }
-    ensureAudioDir();
     return () => {
       if (sound) sound.unloadAsync();
       if (beatSound) beatSound.unloadAsync();
-      // Clear all debounce timers
       Object.values(debounceTimers.current).forEach(timer => clearTimeout(timer));
       Object.values(titleDebounceTimers.current).forEach(timer => clearTimeout(timer));
     };
@@ -104,7 +72,6 @@ export default function SongPage() {
       const contents: {[key: string]: string} = {};
       const titles: {[key: string]: string} = {};
       currentSong.paragraphs.forEach(p => {
-        // Only update if not already set or if from server (no local edits)
         if (localParagraphContents[p.id] === undefined) {
           contents[p.id] = p.content;
         }
@@ -175,6 +142,7 @@ export default function SongPage() {
     }
   };
 
+  // BEAT PICKER - usa direttamente URI senza base64
   const pickBeat = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -185,26 +153,11 @@ export default function SongPage() {
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
         
-        // Ensure audio directory exists
-        await ensureAudioDir();
-        
-        // Generate unique filename and copy to Documents folder for persistence
-        const fileExtension = asset.name?.split('.').pop() || 'mp3';
-        const newFileName = `beat_${Date.now()}.${fileExtension}`;
-        const newFilePath = AUDIO_DIR + newFileName;
-        
-        // Copy file to persistent Documents folder using helper function
-        const copySuccess = await copyFile(asset.uri, newFilePath);
-        
-        if (copySuccess) {
-          // Save the file URI path
-          await updateSong(id!, {
-            beatData: newFilePath,
-            beatName: asset.name || 'Beat',
-          });
-        } else {
-          Alert.alert('Errore', 'Impossibile copiare il file beat');
-        }
+        // Salva direttamente l'URI del file (già copiato in cache)
+        await updateSong(id!, {
+          beatData: asset.uri,
+          beatName: asset.name || 'Beat',
+        });
       }
     } catch (error) {
       console.error('Error picking beat:', error);
@@ -220,7 +173,7 @@ export default function SongPage() {
     await updateSong(id!, { beatData: null, beatName: '' });
   };
 
-  // Recording functions (BUG 2 FIX)
+  // RECORDING - usa direttamente URI senza base64
   const startRecording = async (paragraphId: string) => {
     try {
       const { status } = await Audio.requestPermissionsAsync();
@@ -229,7 +182,6 @@ export default function SongPage() {
         return;
       }
 
-      // Configure audio session for recording and playback
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
@@ -256,24 +208,10 @@ export default function SongPage() {
       const uri = recording.getURI();
       
       if (uri) {
-        // Ensure audio directory exists
-        await ensureAudioDir();
-        
-        // Copy recording to persistent Documents folder using helper function
-        const newFileName = `recording_${recordingParagraphId}_${Date.now()}.m4a`;
-        const newFilePath = AUDIO_DIR + newFileName;
-        
-        const copySuccess = await copyFile(uri, newFilePath);
-        
-        if (copySuccess) {
-          // Save the file URI path
-          await updateParagraph(id!, recordingParagraphId, { recordingData: newFilePath });
-        } else {
-          Alert.alert('Errore', 'Impossibile salvare la registrazione');
-        }
+        // Salva direttamente l'URI del file registrato
+        await updateParagraph(id!, recordingParagraphId, { recordingData: uri });
       }
       
-      // Reset audio mode for playback
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
@@ -334,17 +272,14 @@ export default function SongPage() {
     );
   };
 
-  // Paragraph functions (BUG 3 FIX - debounced text updates for smooth typing)
+  // Paragraph text handling with debouncing
   const handleTextChange = (paragraphId: string, text: string) => {
-    // Update local state immediately for responsive UI
     setLocalParagraphContents(prev => ({...prev, [paragraphId]: text}));
     
-    // Clear existing debounce timer for this paragraph
     if (debounceTimers.current[paragraphId]) {
       clearTimeout(debounceTimers.current[paragraphId]);
     }
     
-    // Check for triple newline to create new paragraph (immediate action)
     if (text.endsWith('\n\n\n')) {
       const cleanText = text.slice(0, -3);
       setLocalParagraphContents(prev => ({...prev, [paragraphId]: cleanText}));
@@ -354,36 +289,29 @@ export default function SongPage() {
       return;
     }
     
-    // Debounce the API update (500ms delay for smooth typing)
     debounceTimers.current[paragraphId] = setTimeout(() => {
       updateParagraph(id!, paragraphId, { content: text });
     }, 500);
   };
   
-  // Handle title change with debouncing (same pattern as content)
   const handleTitleChange = (paragraphId: string, text: string) => {
-    // Update local state immediately for responsive UI
     setLocalParagraphTitles(prev => ({...prev, [paragraphId]: text}));
     
-    // Clear existing debounce timer for this title
     if (titleDebounceTimers.current[paragraphId]) {
       clearTimeout(titleDebounceTimers.current[paragraphId]);
     }
     
-    // Debounce the API update (500ms delay for smooth typing)
     titleDebounceTimers.current[paragraphId] = setTimeout(() => {
       updateParagraph(id!, paragraphId, { title: text });
     }, 500);
   };
   
-  // Get paragraph content - use local state if available, otherwise from server
   const getParagraphContent = (paragraphId: string, serverContent: string) => {
     return localParagraphContents[paragraphId] !== undefined 
       ? localParagraphContents[paragraphId] 
       : serverContent;
   };
   
-  // Get paragraph title - use local state if available, otherwise from server
   const getParagraphTitle = (paragraphId: string, serverTitle: string) => {
     return localParagraphTitles[paragraphId] !== undefined 
       ? localParagraphTitles[paragraphId] 
@@ -470,7 +398,7 @@ export default function SongPage() {
 
         {/* Paragraphs */}
         <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
-          {currentSong.paragraphs.map((paragraph, index) => (
+          {currentSong.paragraphs.map((paragraph) => (
             <View key={paragraph.id} style={styles.paragraphCard}>
               <View style={styles.paragraphHeader}>
                 <TextInput
@@ -481,7 +409,6 @@ export default function SongPage() {
                   placeholderTextColor={COLORS.textSecondary}
                 />
                 <View style={styles.paragraphActions}>
-                  {/* Recording button */}
                   {recordingParagraphId === paragraph.id ? (
                     <TouchableOpacity
                       style={[styles.actionBtn, styles.recordingBtn]}
@@ -513,7 +440,6 @@ export default function SongPage() {
                       <Ionicons name="mic" size={18} color={COLORS.textSecondary} />
                     </TouchableOpacity>
                   )}
-                  {/* Delete paragraph */}
                   <TouchableOpacity
                     style={styles.actionBtn}
                     onPress={() => handleDeleteParagraph(paragraph.id)}
