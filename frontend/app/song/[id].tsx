@@ -191,7 +191,7 @@ export default function SongPage() {
     await updateSong(id!, { beatData: null, beatName: '' });
   };
 
-  // Recording functions
+  // Recording functions (BUG 2 FIX)
   const startRecording = async (paragraphId: string) => {
     try {
       const { status } = await Audio.requestPermissionsAsync();
@@ -200,9 +200,13 @@ export default function SongPage() {
         return;
       }
 
+      // Configure audio session for recording and playback
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
+        playThroughEarpieceAndroid: false,
+        staysActiveInBackground: false,
+        shouldDuckAndroid: true,
       });
 
       const { recording: newRecording } = await Audio.Recording.createAsync(
@@ -223,17 +227,35 @@ export default function SongPage() {
       const uri = recording.getURI();
       
       if (uri) {
-        const base64 = await FileSystem.readAsStringAsync(uri, {
-          encoding: FileSystem.EncodingType.Base64,
+        // Ensure audio directory exists
+        await ensureAudioDir();
+        
+        // Copy recording to persistent Documents folder (BUG 2 FIX - don't use base64)
+        const newFileName = `recording_${recordingParagraphId}_${Date.now()}.m4a`;
+        const newFilePath = AUDIO_DIR + newFileName;
+        
+        await FileSystem.copyAsync({
+          from: uri,
+          to: newFilePath,
         });
-        const recordingData = `data:audio/m4a;base64,${base64}`;
-        await updateParagraph(id!, recordingParagraphId, { recordingData });
+        
+        // Save the file URI path instead of base64
+        await updateParagraph(id!, recordingParagraphId, { recordingData: newFilePath });
       }
+      
+      // Reset audio mode for playback
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+      });
       
       setRecording(null);
       setRecordingParagraphId(null);
     } catch (error) {
       console.error('Error stopping recording:', error);
+      Alert.alert('Errore', 'Impossibile salvare la registrazione');
+      setRecording(null);
+      setRecordingParagraphId(null);
     }
   };
 
