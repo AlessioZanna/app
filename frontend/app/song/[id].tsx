@@ -262,17 +262,18 @@ export default function SongPage() {
         // Ensure audio directory exists
         await ensureAudioDir();
         
-        // Copy recording to persistent Documents folder (BUG 2 FIX - don't use base64)
+        // Copy recording to persistent Documents folder using helper function
         const newFileName = `recording_${recordingParagraphId}_${Date.now()}.m4a`;
         const newFilePath = AUDIO_DIR + newFileName;
         
-        await FileSystem.copyAsync({
-          from: uri,
-          to: newFilePath,
-        });
+        const copySuccess = await copyFile(uri, newFilePath);
         
-        // Save the file URI path instead of base64
-        await updateParagraph(id!, recordingParagraphId, { recordingData: newFilePath });
+        if (copySuccess) {
+          // Save the file URI path
+          await updateParagraph(id!, recordingParagraphId, { recordingData: newFilePath });
+        } else {
+          Alert.alert('Errore', 'Impossibile salvare la registrazione');
+        }
       }
       
       // Reset audio mode for playback
