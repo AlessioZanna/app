@@ -32,6 +32,17 @@ const COLORS = {
   green: '#4cd964',
 };
 
+// Directory for storing audio files persistently
+const AUDIO_DIR = FileSystem.documentDirectory + 'audio/';
+
+// Ensure audio directory exists
+const ensureAudioDir = async () => {
+  const dirInfo = await FileSystem.getInfoAsync(AUDIO_DIR);
+  if (!dirInfo.exists) {
+    await FileSystem.makeDirectoryAsync(AUDIO_DIR, { intermediates: true });
+  }
+};
+
 export default function SongPage() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -48,6 +59,10 @@ export default function SongPage() {
   const [beatPlaying, setBeatPlaying] = useState(false);
   const [beatPosition, setBeatPosition] = useState(0);
   const [beatDuration, setBeatDuration] = useState(0);
+  
+  // Local paragraph content state for smooth typing (BUG 3 FIX)
+  const [localParagraphContents, setLocalParagraphContents] = useState<{[key: string]: string}>({});
+  const debounceTimers = useRef<{[key: string]: NodeJS.Timeout}>({});
 
   useEffect(() => {
     if (id) {
