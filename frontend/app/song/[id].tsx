@@ -473,7 +473,7 @@ export default function SongPage() {
               </View>
               <TextInput
                 style={styles.paragraphContent}
-                value={paragraph.content}
+                value={getParagraphContent(paragraph.id, paragraph.content)}
                 onChangeText={(text) => handleTextChange(paragraph.id, text)}
                 placeholder="Scrivi il testo qui...\n\n(Triplo invio per nuovo paragrafo)"
                 placeholderTextColor={COLORS.textSecondary}
