@@ -304,17 +304,37 @@ export default function SongPage() {
     );
   };
 
-  // Paragraph functions
+  // Paragraph functions (BUG 3 FIX - debounced text updates for smooth typing)
   const handleTextChange = (paragraphId: string, text: string) => {
-    // Check for triple newline to create new paragraph
+    // Update local state immediately for responsive UI
+    setLocalParagraphContents(prev => ({...prev, [paragraphId]: text}));
+    
+    // Clear existing debounce timer for this paragraph
+    if (debounceTimers.current[paragraphId]) {
+      clearTimeout(debounceTimers.current[paragraphId]);
+    }
+    
+    // Check for triple newline to create new paragraph (immediate action)
     if (text.endsWith('\n\n\n')) {
       const cleanText = text.slice(0, -3);
+      setLocalParagraphContents(prev => ({...prev, [paragraphId]: cleanText}));
       updateParagraph(id!, paragraphId, { content: cleanText });
       const paragraphCount = currentSong?.paragraphs.length || 0;
       addParagraph(id!, `Verse ${paragraphCount + 1}`);
       return;
     }
-    updateParagraph(id!, paragraphId, { content: text });
+    
+    // Debounce the API update (500ms delay for smooth typing)
+    debounceTimers.current[paragraphId] = setTimeout(() => {
+      updateParagraph(id!, paragraphId, { content: text });
+    }, 500);
+  };
+  
+  // Get paragraph content - use local state if available, otherwise from server
+  const getParagraphContent = (paragraphId: string, serverContent: string) => {
+    return localParagraphContents[paragraphId] !== undefined 
+      ? localParagraphContents[paragraphId] 
+      : serverContent;
   };
 
   const handleAddParagraph = () => {
