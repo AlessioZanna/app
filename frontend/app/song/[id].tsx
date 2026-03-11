@@ -37,9 +37,13 @@ const AUDIO_DIR = FileSystem.documentDirectory + 'audio/';
 
 // Ensure audio directory exists
 const ensureAudioDir = async () => {
-  const dirInfo = await FileSystem.getInfoAsync(AUDIO_DIR);
-  if (!dirInfo.exists) {
+  try {
+    // Try to create the directory - it will succeed if it doesn't exist
+    // or do nothing if it already exists (intermediates: true handles this)
     await FileSystem.makeDirectoryAsync(AUDIO_DIR, { intermediates: true });
+  } catch (error) {
+    // Directory might already exist, which is fine
+    console.log('Audio directory ready');
   }
 };
 
