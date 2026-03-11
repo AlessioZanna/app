@@ -45,16 +45,13 @@ const ensureAudioDir = async () => {
   }
 };
 
-// Helper function to copy file (replacing deprecated copyAsync)
+import * as FileSystem from 'expo-file-system';
+
 const copyFile = async (fromUri: string, toUri: string) => {
   try {
-    // Read file as base64
-    const fileContent = await FileSystem.readAsStringAsync(fromUri, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-    // Write file to new location
-    await FileSystem.writeAsStringAsync(toUri, fileContent, {
-      encoding: FileSystem.EncodingType.Base64,
+    await FileSystem.copyAsync({
+      from: fromUri,
+      to: toUri,
     });
     return true;
   } catch (error) {
