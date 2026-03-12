@@ -12,7 +12,8 @@
       "supportsTablet": true,
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Record voice memos for your lyrics",
-        "NSPhotoLibraryUsageDescription": "Add cover images to songs"
+        "NSPhotoLibraryUsageDescription": "Add cover images to songs",
+        "UIBackgroundModes": ["audio"]
       },
       "bundleIdentifier": "com.anonymous.musicnotes"
     },
