@@ -29,18 +29,21 @@ interface SongStore {
   currentSong: Song | null;
   loading: boolean;
   hasPin: boolean;
+  pinChecked: boolean;
   fetchSongs: () => Promise<void>;
   fetchSong: (id: string) => Promise<void>;
   createSong: (data: { songName: string; featuring?: string; imageData?: string }) => Promise<Song | null>;
   updateSong: (id: string, data: Partial<Song>) => Promise<void>;
   deleteSong: (id: string) => Promise<void>;
-  addParagraph: (songId: string, title: string) => Promise<void>;
+  addParagraph: (songId: string, title: string) => Promise<string | null>;
   updateParagraph: (songId: string, paragraphId: string, data: Partial<Paragraph>) => Promise<void>;
   deleteParagraph: (songId: string, paragraphId: string) => Promise<void>;
+  duplicateParagraph: (songId: string, paragraphId: string) => Promise<void>;
   checkPin: () => Promise<void>;
   setPin: (pin: string) => Promise<boolean>;
   verifyPin: (pin: string) => Promise<boolean>;
   changePin: (oldPin: string, newPin: string) => Promise<boolean>;
+  resetPin: (newPin: string, confirmPin: string) => Promise<boolean>;
 }
 
 export const useSongStore = create<SongStore>((set, get) => ({
