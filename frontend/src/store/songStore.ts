@@ -198,10 +198,13 @@ export const useSongStore = create<SongStore>((set, get) => ({
       const response = await fetch(`${BACKEND_URL}/api/pin`);
       if (response.ok) {
         const data = await response.json();
-        set({ hasPin: data.hasPin });
+        set({ hasPin: data.hasPin, pinChecked: true });
+      } else {
+        set({ pinChecked: true });
       }
     } catch (error) {
       console.error('Error checking PIN:', error);
+      set({ pinChecked: true });
     }
   },
 
