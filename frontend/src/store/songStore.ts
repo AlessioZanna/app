@@ -197,6 +197,23 @@ export const useSongStore = create<SongStore>((set, get) => ({
     }
   },
 
+  duplicateParagraph: async (songId: string, paragraphId: string) => {
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/songs/${songId}/paragraphs/${paragraphId}/duplicate`, {
+        method: 'POST',
+      });
+      if (response.ok) {
+        const updatedSong = await response.json();
+        set((state) => ({
+          songs: state.songs.map((s) => (s.id === songId ? updatedSong : s)),
+          currentSong: state.currentSong?.id === songId ? updatedSong : state.currentSong,
+        }));
+      }
+    } catch (error) {
+      console.error('Error duplicating paragraph:', error);
+    }
+  },
+
   checkPin: async () => {
     try {
       const response = await fetch(`${BACKEND_URL}/api/pin`);
