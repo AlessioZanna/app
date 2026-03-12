@@ -531,50 +531,53 @@ const handleShare = async () => {
         </View>
 
         {/* Menu Modal */}
-        <Modal visible={menuVisible} transparent animationType="fade">
-          <TouchableOpacity
-            style={styles.modalOverlay}
-            activeOpacity={1}
-            onPress={() => setMenuVisible(false)}
-          >
-            <View style={styles.menuContent}>
-              {currentSong.beatData && (
-                <TouchableOpacity
-                  style={styles.menuItem}
-                  onPress={() => {
-                    setMenuVisible(false);
-                    removeBeat();
-                  }}
-                >
-                  <Ionicons name="trash-outline" size={22} color={COLORS.red} />
-                  <Text style={[styles.menuText, { color: COLORS.red }]}>Rimuovi Beat</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity
-                style={styles.menuItem}
-                onPress={() => {
-                  setMenuVisible(false);
-                  pickBeat();
-                }}
-              >
-                <Ionicons name="musical-notes-outline" size={22} color={COLORS.text} />
-                <Text style={styles.menuText}>
-                  {currentSong.beatData ? 'Cambia Beat' : 'Carica Beat'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-  style={styles.menuItem}
-  onPress={() => {
-    setMenuVisible(false);
-    handleShare();
-  }}
->
-  <Ionicons name="share-outline" size={22} color={COLORS.text} />
-  <Text style={styles.menuText}>Condividi testo</Text>
-</TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        </Modal>
+<Modal visible={menuVisible} transparent animationType="fade">
+  <View style={styles.modalOverlay}>
+    <TouchableOpacity
+      style={{ flex: 1 }}
+      activeOpacity={1}
+      onPress={() => setMenuVisible(false)}
+    />
+    <View style={styles.menuContent}>
+      {currentSong.beatData && (
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={async () => {
+            await removeBeat();
+            setMenuVisible(false);
+          }}
+        >
+          <Ionicons name="trash-outline" size={22} color={COLORS.red} />
+          <Text style={[styles.menuText, { color: COLORS.red }]}>Rimuovi Beat</Text>
+        </TouchableOpacity>
+      )}
+      <TouchableOpacity
+        style={styles.menuItem}
+        onPress={async () => {
+          setMenuVisible(false);
+          await new Promise(resolve => setTimeout(resolve, 500));
+          await pickBeat();
+        }}
+      >
+        <Ionicons name="musical-notes-outline" size={22} color={COLORS.text} />
+        <Text style={styles.menuText}>
+          {currentSong.beatData ? 'Cambia Beat' : 'Carica Beat'}
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.menuItem}
+        onPress={async () => {
+          setMenuVisible(false);
+          await new Promise(resolve => setTimeout(resolve, 500));
+          await handleShare();
+        }}
+      >
+        <Ionicons name="share-outline" size={22} color={COLORS.text} />
+        <Text style={styles.menuText}>Condividi testo</Text>
+      </TouchableOpacity>
+    </View>
+  </View>
+</Modal>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
