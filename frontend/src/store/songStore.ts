@@ -151,10 +151,14 @@ export const useSongStore = create<SongStore>((set, get) => ({
           songs: state.songs.map((s) => (s.id === songId ? updatedSong : s)),
           currentSong: state.currentSong?.id === songId ? updatedSong : state.currentSong,
         }));
+        // Ritorna l'ID del nuovo paragrafo
+        const newParagraph = updatedSong.paragraphs[updatedSong.paragraphs.length - 1];
+        return newParagraph?.id || null;
       }
     } catch (error) {
       console.error('Error adding paragraph:', error);
     }
+    return null;
   },
 
   updateParagraph: async (songId: string, paragraphId: string, data: Partial<Paragraph>) => {
