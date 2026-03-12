@@ -26,8 +26,8 @@ const COLORS = {
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { hasPin, checkPin, setPin, changePin, verifyPin } = useSongStore();
-  const [mode, setMode] = useState<'view' | 'create' | 'change'>('view');
+  const { hasPin, checkPin, setPin, changePin, resetPin } = useSongStore();
+  const [mode, setMode] = useState<'view' | 'create' | 'change' | 'reset'>('view');
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
@@ -88,6 +88,30 @@ export default function SettingsPage() {
     }
   };
 
+  const handleResetPin = async () => {
+    if (newPin.length !== 4) {
+      Alert.alert('Errore', 'Il nuovo PIN deve essere di 4 cifre');
+      return;
+    }
+    if (newPin !== confirmPin) {
+      Alert.alert('Errore', 'I PIN non corrispondono');
+      return;
+    }
+
+    setLoading(true);
+    const success = await resetPin(newPin, confirmPin);
+    setLoading(false);
+
+    if (success) {
+      Alert.alert('Successo', 'PIN reimpostato con successo');
+      setMode('view');
+      setNewPin('');
+      setConfirmPin('');
+    } else {
+      Alert.alert('Errore', 'Impossibile reimpostare il PIN');
+    }
+  };
+
   const renderPinSection = () => {
     if (mode === 'view') {
       return (
@@ -108,12 +132,20 @@ export default function SettingsPage() {
               )}
             </View>
             {hasPin ? (
-              <TouchableOpacity
-                style={styles.pinBtn}
-                onPress={() => setMode('change')}
-              >
-                <Text style={styles.pinBtnText}>Cambia PIN</Text>
-              </TouchableOpacity>
+              <View style={styles.pinButtons}>
+                <TouchableOpacity
+                  style={styles.pinBtn}
+                  onPress={() => setMode('change')}
+                >
+                  <Text style={styles.pinBtnText}>Cambia PIN</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.pinBtn, styles.pinBtnDanger]}
+                  onPress={() => setMode('reset')}
+                >
+                  <Text style={styles.pinBtnText}>Reimposta PIN</Text>
+                </TouchableOpacity>
+              </View>
             ) : (
               <TouchableOpacity
                 style={[styles.pinBtn, styles.pinBtnPrimary]}
@@ -260,6 +292,69 @@ export default function SettingsPage() {
         </View>
       );
     }
+
+    if (mode === 'reset') {
+      return (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="refresh" size={24} color={COLORS.accent} />
+            <Text style={styles.sectionTitle}>Reimposta PIN</Text>
+          </View>
+          <View style={styles.sectionContent}>
+            <Text style={styles.warningText}>
+              Stai reimpostando il PIN senza conoscere quello attuale. Inserisci e conferma il nuovo PIN.
+            </Text>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Nuovo PIN (4 cifre)</Text>
+              <TextInput
+                style={styles.pinInput}
+                value={newPin}
+                onChangeText={setNewPin}
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry
+                placeholder="****"
+                placeholderTextColor={COLORS.textSecondary}
+              />
+            </View>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Conferma Nuovo PIN</Text>
+              <TextInput
+                style={styles.pinInput}
+                value={confirmPin}
+                onChangeText={setConfirmPin}
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry
+                placeholder="****"
+                placeholderTextColor={COLORS.textSecondary}
+              />
+            </View>
+            <View style={styles.buttonRow}>
+              <TouchableOpacity
+                style={[styles.btn, styles.btnCancel]}
+                onPress={() => {
+                  setMode('view');
+                  setNewPin('');
+                  setConfirmPin('');
+                }}
+              >
+                <Text style={styles.btnText}>Annulla</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btn, styles.btnPrimary, loading && styles.btnDisabled]}
+                onPress={handleResetPin}
+                disabled={loading}
+              >
+                <Text style={styles.btnTextPrimary}>
+                  {loading ? 'Reimpostazione...' : 'Reimposta'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      );
+    }
   };
 
   return (
@@ -370,6 +465,9 @@ const styles = StyleSheet.create({
   pinActiveIndicator: {
     marginLeft: 8,
   },
+  pinButtons: {
+    gap: 12,
+  },
   pinBtn: {
     backgroundColor: COLORS.background,
     borderRadius: 12,
@@ -379,6 +477,11 @@ const styles = StyleSheet.create({
   pinBtnPrimary: {
     backgroundColor: COLORS.accent,
   },
+  pinBtnDanger: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: COLORS.accent,
+  },
   pinBtnText: {
     fontSize: 15,
     fontWeight: '600',
@@ -386,6 +489,12 @@ const styles = StyleSheet.create({
   },
   pinBtnTextPrimary: {
     color: COLORS.text,
+  },
+  warningText: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    marginBottom: 16,
+    lineHeight: 20,
   },
   inputGroup: {
     marginBottom: 16,
