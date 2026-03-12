@@ -11,6 +11,7 @@ import {
   Dimensions,
   Platform,
   KeyboardAvoidingView,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -342,6 +343,25 @@ export default function SongPage() {
     );
   };
 
+const handleShare = async () => {
+  try {
+    if (!currentSong) {
+      Alert.alert('Errore', 'Canzone non trovata');
+      return;
+    }
+    const testo = currentSong.paragraphs
+      .map(p => `${p.title}\n${p.content}`)
+      .join('\n\n');
+    const messaggio = `${currentSong.songName}${currentSong.featuring ? ' feat. ' + currentSong.featuring : ''}\n\n${testo}`;
+    
+    const result = await Share.share({ message: messaggio });
+    console.log('Share result:', result);
+  } catch (error: any) {
+    Alert.alert('Errore', error.message || 'Impossibile condividere');
+    console.error('Share error:', error);
+  }
+};
+
   const toggleFavorite = async () => {
     if (currentSong) {
       await updateSong(id!, { favorite: !currentSong.favorite });
@@ -542,6 +562,16 @@ export default function SongPage() {
                   {currentSong.beatData ? 'Cambia Beat' : 'Carica Beat'}
                 </Text>
               </TouchableOpacity>
+              <TouchableOpacity
+  style={styles.menuItem}
+  onPress={() => {
+    setMenuVisible(false);
+    handleShare();
+  }}
+>
+  <Ionicons name="share-outline" size={22} color={COLORS.text} />
+  <Text style={styles.menuText}>Condividi testo</Text>
+</TouchableOpacity>
             </View>
           </TouchableOpacity>
         </Modal>
