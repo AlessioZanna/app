@@ -260,6 +260,60 @@ async def change_pin(input: PinVerify):
     )
     return {"message": "PIN changed successfully"}
 
+# Reset PIN (senza richiedere il vecchio PIN)
+class PinReset(BaseModel):
+    newPin: str
+    confirmPin: str
+
+@api_router.post("/pin/reset")
+async def reset_pin(input: PinReset):
+    if len(input.newPin) != 4 or not input.newPin.isdigit():
+        raise HTTPException(status_code=400, detail="New PIN must be 4 digits")
+    
+    if input.newPin != input.confirmPin:
+        raise HTTPException(status_code=400, detail="PINs do not match")
+    
+    await db.settings.update_one(
+        {"type": "pin"},
+        {"$set": {"type": "pin", "pin": input.newPin}},
+        upsert=True
+    )
+    return {"message": "PIN reset successfully"}
+
+# Duplica paragrafo
+@api_router.post("/songs/{song_id}/paragraphs/{paragraph_id}/duplicate", response_model=Song)
+async def duplicate_paragraph(song_id: str, paragraph_id: str):
+    song = await db.songs.find_one({"id": song_id})
+    if not song:
+        raise HTTPException(status_code=404, detail="Song not found")
+    
+    paragraphs = song.get("paragraphs", [])
+    source_paragraph = None
+    for p in paragraphs:
+        if p["id"] == paragraph_id:
+            source_paragraph = p
+            break
+    
+    if not source_paragraph:
+        raise HTTPException(status_code=404, detail="Paragraph not found")
+    
+    # Crea copia con nuovo ID
+    new_paragraph = Paragraph(
+        title=source_paragraph["title"],
+        content=source_paragraph["content"],
+        recordingData=None  # Non copiare la registrazione
+    )
+    
+    await db.songs.update_one(
+        {"id": song_id},
+        {
+            "$push": {"paragraphs": new_paragraph.dict()},
+            "$set": {"updatedAt": datetime.utcnow()}
+        }
+    )
+    updated_song = await db.songs.find_one({"id": song_id})
+    return Song(**updated_song)
+
 # Include the router in the main app
 app.include_router(api_router)
 
