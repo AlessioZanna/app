@@ -7,17 +7,19 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
-  Modal,
   Dimensions,
   Platform,
   KeyboardAvoidingView,
+  ActionSheetIOS,
   Share,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Audio } from 'expo-av';
 import * as DocumentPicker from 'expo-document-picker';
+import Slider from '@react-native-community/slider';
 import { useSongStore, Paragraph } from '../../src/store/songStore';
 
 const { width } = Dimensions.get('window');
@@ -35,9 +37,8 @@ const COLORS = {
 export default function SongPage() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { currentSong, fetchSong, updateSong, addParagraph, updateParagraph, deleteParagraph } = useSongStore();
+  const { currentSong, fetchSong, updateSong, addParagraph, updateParagraph, deleteParagraph, duplicateParagraph } = useSongStore();
 
-  const [menuVisible, setMenuVisible] = useState(false);
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [recordingParagraphId, setRecordingParagraphId] = useState<string | null>(null);
   const [playingParagraphId, setPlayingParagraphId] = useState<string | null>(null);
@@ -48,12 +49,17 @@ export default function SongPage() {
   const [beatPlaying, setBeatPlaying] = useState(false);
   const [beatPosition, setBeatPosition] = useState(0);
   const [beatDuration, setBeatDuration] = useState(0);
+  const [isSeeking, setIsSeeking] = useState(false);
   
   // Local state for smooth typing
   const [localParagraphContents, setLocalParagraphContents] = useState<{[key: string]: string}>({});
   const [localParagraphTitles, setLocalParagraphTitles] = useState<{[key: string]: string}>({});
   const debounceTimers = useRef<{[key: string]: NodeJS.Timeout}>({});
   const titleDebounceTimers = useRef<{[key: string]: NodeJS.Timeout}>({});
+  
+  // Refs for focus management
+  const contentRefs = useRef<{[key: string]: TextInput | null}>({});
+  const titleRefs = useRef<{[key: string]: TextInput | null}>({});
 
   useEffect(() => {
     if (id) {
@@ -67,7 +73,6 @@ export default function SongPage() {
     };
   }, [id]);
 
-  // Initialize local paragraph contents and titles when song loads
   useEffect(() => {
     if (currentSong?.paragraphs) {
       const contents: {[key: string]: string} = {};
@@ -101,6 +106,16 @@ export default function SongPage() {
       if (beatSound) {
         await beatSound.unloadAsync();
       }
+      
+      // Configura audio per background playback
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        staysActiveInBackground: true,
+        playsInSilentModeIOS: true,
+        shouldDuckAndroid: true,
+        playThroughEarpieceAndroid: false,
+      });
+      
       const { sound: newSound } = await Audio.Sound.createAsync(
         { uri: currentSong.beatData },
         { shouldPlay: false },
@@ -113,7 +128,7 @@ export default function SongPage() {
   };
 
   const onBeatStatusUpdate = (status: any) => {
-    if (status.isLoaded) {
+    if (status.isLoaded && !isSeeking) {
       setBeatPosition(status.positionMillis || 0);
       setBeatDuration(status.durationMillis || 0);
       setBeatPlaying(status.isPlaying || false);
@@ -143,7 +158,17 @@ export default function SongPage() {
     }
   };
 
-  // BEAT PICKER - usa direttamente URI senza base64
+  const onSliderSlidingStart = () => {
+    setIsSeeking(true);
+  };
+
+  const onSliderSlidingComplete = async (value: number) => {
+    if (beatSound) {
+      await beatSound.setPositionAsync(value);
+    }
+    setIsSeeking(false);
+  };
+
   const pickBeat = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -153,8 +178,6 @@ export default function SongPage() {
 
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
-        
-        // Salva direttamente l'URI del file (già copiato in cache)
         await updateSong(id!, {
           beatData: asset.uri,
           beatName: asset.name || 'Beat',
@@ -174,7 +197,73 @@ export default function SongPage() {
     await updateSong(id!, { beatData: null, beatName: '' });
   };
 
-  // RECORDING - usa direttamente URI senza base64
+  // Share text function
+  const shareText = async () => {
+    if (!currentSong) return;
+    
+    let text = `${currentSong.songName}`;
+    if (currentSong.featuring) {
+      text += ` (feat. ${currentSong.featuring})`;
+    }
+    text += '\n\n';
+    
+    currentSong.paragraphs.forEach(p => {
+      text += `[${p.title}]\n`;
+      text += `${p.content}\n\n`;
+    });
+    
+    try {
+      await Share.share({
+        message: text,
+        title: currentSong.songName,
+      });
+    } catch (error) {
+      console.error('Error sharing:', error);
+    }
+  };
+
+  // Show menu with ActionSheetIOS on iOS
+  const showMenu = () => {
+    if (Platform.OS === 'ios') {
+      const options = ['Annulla', 'Condividi testo'];
+      if (currentSong?.beatData) {
+        options.push('Cambia Beat', 'Rimuovi Beat');
+      } else {
+        options.push('Carica Beat');
+      }
+      
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options,
+          cancelButtonIndex: 0,
+          destructiveButtonIndex: currentSong?.beatData ? 3 : undefined,
+        },
+        (buttonIndex) => {
+          if (buttonIndex === 1) {
+            shareText();
+          } else if (buttonIndex === 2) {
+            pickBeat();
+          } else if (buttonIndex === 3 && currentSong?.beatData) {
+            removeBeat();
+          }
+        }
+      );
+    } else {
+      // Android: show alert with options
+      Alert.alert(
+        'Opzioni',
+        '',
+        [
+          { text: 'Condividi testo', onPress: shareText },
+          { text: currentSong?.beatData ? 'Cambia Beat' : 'Carica Beat', onPress: pickBeat },
+          ...(currentSong?.beatData ? [{ text: 'Rimuovi Beat', onPress: removeBeat, style: 'destructive' as const }] : []),
+          { text: 'Annulla', style: 'cancel' },
+        ]
+      );
+    }
+  };
+
+  // Recording functions
   const startRecording = async (paragraphId: string) => {
     try {
       const { status } = await Audio.requestPermissionsAsync();
@@ -209,7 +298,6 @@ export default function SongPage() {
       const uri = recording.getURI();
       
       if (uri) {
-        // Salva direttamente l'URI del file registrato
         await updateParagraph(id!, recordingParagraphId, { recordingData: uri });
       }
       
@@ -258,7 +346,16 @@ export default function SongPage() {
     }
   };
 
-  const deleteRecording = async (paragraphId: string) => {
+  // Fix: delete recording with confirmation
+  const handleRecordingPress = (paragraph: Paragraph) => {
+    if (playingParagraphId === paragraph.id) {
+      stopPlaying();
+    } else {
+      playRecording(paragraph);
+    }
+  };
+
+  const handleRecordingLongPress = (paragraphId: string) => {
     Alert.alert(
       'Elimina Registrazione',
       'Sei sicuro di voler eliminare questa registrazione?',
@@ -267,26 +364,36 @@ export default function SongPage() {
         {
           text: 'Elimina',
           style: 'destructive',
-          onPress: () => updateParagraph(id!, paragraphId, { recordingData: null }),
+          onPress: async () => {
+            await updateParagraph(id!, paragraphId, { recordingData: null });
+          },
         },
       ]
     );
   };
 
   // Paragraph text handling with debouncing
-  const handleTextChange = (paragraphId: string, text: string) => {
+  const handleTextChange = async (paragraphId: string, text: string) => {
     setLocalParagraphContents(prev => ({...prev, [paragraphId]: text}));
     
     if (debounceTimers.current[paragraphId]) {
       clearTimeout(debounceTimers.current[paragraphId]);
     }
     
+    // Triple newline creates new paragraph
     if (text.endsWith('\n\n\n')) {
       const cleanText = text.slice(0, -3);
       setLocalParagraphContents(prev => ({...prev, [paragraphId]: cleanText}));
-      updateParagraph(id!, paragraphId, { content: cleanText });
+      await updateParagraph(id!, paragraphId, { content: cleanText });
       const paragraphCount = currentSong?.paragraphs.length || 0;
-      addParagraph(id!, `Verse ${paragraphCount + 1}`);
+      const newParagraphId = await addParagraph(id!, `Verse ${paragraphCount + 1}`);
+      
+      // Focus on new paragraph title after a short delay
+      if (newParagraphId) {
+        setTimeout(() => {
+          titleRefs.current[newParagraphId]?.focus();
+        }, 100);
+      }
       return;
     }
     
@@ -306,6 +413,11 @@ export default function SongPage() {
       updateParagraph(id!, paragraphId, { title: text });
     }, 500);
   };
+
+  // Handle Enter key in title - move focus to content
+  const handleTitleSubmit = (paragraphId: string) => {
+    contentRefs.current[paragraphId]?.focus();
+  };
   
   const getParagraphContent = (paragraphId: string, serverContent: string) => {
     return localParagraphContents[paragraphId] !== undefined 
@@ -319,9 +431,18 @@ export default function SongPage() {
       : serverTitle;
   };
 
-  const handleAddParagraph = () => {
+  const handleAddParagraph = async () => {
     const paragraphCount = currentSong?.paragraphs.length || 0;
-    addParagraph(id!, `Verse ${paragraphCount + 1}`);
+    const newParagraphId = await addParagraph(id!, `Verse ${paragraphCount + 1}`);
+    if (newParagraphId) {
+      setTimeout(() => {
+        titleRefs.current[newParagraphId]?.focus();
+      }, 100);
+    }
+  };
+
+  const handleDuplicateParagraph = async (paragraphId: string) => {
+    await duplicateParagraph(id!, paragraphId);
   };
 
   const handleDeleteParagraph = (paragraphId: string) => {
@@ -342,25 +463,6 @@ export default function SongPage() {
       ]
     );
   };
-
-const handleShare = async () => {
-  try {
-    if (!currentSong) {
-      Alert.alert('Errore', 'Canzone non trovata');
-      return;
-    }
-    const testo = currentSong.paragraphs
-      .map(p => `${p.title}\n${p.content}`)
-      .join('\n\n');
-    const messaggio = `${currentSong.songName}${currentSong.featuring ? ' feat. ' + currentSong.featuring : ''}\n\n${testo}`;
-    
-    const result = await Share.share({ message: messaggio });
-    console.log('Share result:', result);
-  } catch (error: any) {
-    Alert.alert('Errore', error.message || 'Impossibile condividere');
-    console.error('Share error:', error);
-  }
-};
 
   const toggleFavorite = async () => {
     if (currentSong) {
@@ -411,7 +513,7 @@ const handleShare = async () => {
               color={currentSong.favorite ? COLORS.yellow : COLORS.text}
             />
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => setMenuVisible(true)} style={styles.headerBtn}>
+          <TouchableOpacity onPress={showMenu} style={styles.headerBtn}>
             <Ionicons name="ellipsis-horizontal" size={24} color={COLORS.text} />
           </TouchableOpacity>
         </View>
@@ -422,13 +524,25 @@ const handleShare = async () => {
             <View key={paragraph.id} style={styles.paragraphCard}>
               <View style={styles.paragraphHeader}>
                 <TextInput
+                  ref={(ref) => { titleRefs.current[paragraph.id] = ref; }}
                   style={styles.paragraphTitle}
                   value={getParagraphTitle(paragraph.id, paragraph.title)}
                   onChangeText={(text) => handleTitleChange(paragraph.id, text)}
                   placeholder="Titolo sezione"
                   placeholderTextColor={COLORS.textSecondary}
+                  returnKeyType="next"
+                  onSubmitEditing={() => handleTitleSubmit(paragraph.id)}
+                  blurOnSubmit={false}
                 />
                 <View style={styles.paragraphActions}>
+                  {/* Duplicate button */}
+                  <TouchableOpacity
+                    style={styles.actionBtn}
+                    onPress={() => handleDuplicateParagraph(paragraph.id)}
+                  >
+                    <Ionicons name="copy-outline" size={18} color={COLORS.textSecondary} />
+                  </TouchableOpacity>
+                  {/* Recording button */}
                   {recordingParagraphId === paragraph.id ? (
                     <TouchableOpacity
                       style={[styles.actionBtn, styles.recordingBtn]}
@@ -439,12 +553,9 @@ const handleShare = async () => {
                   ) : paragraph.recordingData ? (
                     <TouchableOpacity
                       style={styles.actionBtn}
-                      onPress={() =>
-                        playingParagraphId === paragraph.id
-                          ? stopPlaying()
-                          : playRecording(paragraph)
-                      }
-                      onLongPress={() => deleteRecording(paragraph.id)}
+                      onPress={() => handleRecordingPress(paragraph)}
+                      onLongPress={() => handleRecordingLongPress(paragraph.id)}
+                      delayLongPress={500}
                     >
                       <Ionicons
                         name={playingParagraphId === paragraph.id ? 'pause' : 'play'}
@@ -460,6 +571,7 @@ const handleShare = async () => {
                       <Ionicons name="mic" size={18} color={COLORS.textSecondary} />
                     </TouchableOpacity>
                   )}
+                  {/* Delete paragraph */}
                   <TouchableOpacity
                     style={styles.actionBtn}
                     onPress={() => handleDeleteParagraph(paragraph.id)}
@@ -469,6 +581,7 @@ const handleShare = async () => {
                 </View>
               </View>
               <TextInput
+                ref={(ref) => { contentRefs.current[paragraph.id] = ref; }}
                 style={styles.paragraphContent}
                 value={getParagraphContent(paragraph.id, paragraph.content)}
                 onChangeText={(text) => handleTextChange(paragraph.id, text)}
@@ -486,39 +599,60 @@ const handleShare = async () => {
           </TouchableOpacity>
         </ScrollView>
 
-        {/* Beat Player */}
+        {/* Spotify-style Beat Player */}
         <View style={styles.beatPlayer}>
           {currentSong.beatData ? (
             <>
-              <View style={styles.beatInfo}>
-                <Ionicons name="musical-notes" size={20} color={COLORS.accent} />
-                <Text style={styles.beatName} numberOfLines={1}>
-                  {currentSong.beatName || 'Beat'}
-                </Text>
+              <View style={styles.playerRow}>
+                {/* Album art */}
+                <View style={styles.playerArt}>
+                  {currentSong.imageData ? (
+                    <Image source={{ uri: currentSong.imageData }} style={styles.playerArtImage} />
+                  ) : (
+                    <View style={styles.playerArtPlaceholder}>
+                      <Ionicons name="musical-notes" size={24} color={COLORS.textSecondary} />
+                    </View>
+                  )}
+                </View>
+                
+                {/* Song info */}
+                <View style={styles.playerInfo}>
+                  <Text style={styles.playerTitle} numberOfLines={1}>
+                    {currentSong.songName}
+                  </Text>
+                  <Text style={styles.playerSubtitle} numberOfLines={1}>
+                    {currentSong.beatName || 'Beat'}
+                  </Text>
+                </View>
+                
+                {/* Controls */}
+                <View style={styles.playerControls}>
+                  <TouchableOpacity onPress={() => skipBeat(-15)} style={styles.skipBtn}>
+                    <Ionicons name="play-back" size={22} color={COLORS.text} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={toggleBeatPlay} style={styles.playBtn}>
+                    <Ionicons name={beatPlaying ? 'pause' : 'play'} size={28} color={COLORS.text} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => skipBeat(15)} style={styles.skipBtn}>
+                    <Ionicons name="play-forward" size={22} color={COLORS.text} />
+                  </TouchableOpacity>
+                </View>
               </View>
-              <View style={styles.beatControls}>
-                <TouchableOpacity onPress={() => skipBeat(-15)} style={styles.beatBtn}>
-                  <Ionicons name="play-back" size={20} color={COLORS.text} />
-                  <Text style={styles.skipText}>15</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={toggleBeatPlay} style={styles.beatPlayBtn}>
-                  <Ionicons name={beatPlaying ? 'pause' : 'play'} size={24} color={COLORS.text} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => skipBeat(15)} style={styles.beatBtn}>
-                  <Ionicons name="play-forward" size={20} color={COLORS.text} />
-                  <Text style={styles.skipText}>15</Text>
-                </TouchableOpacity>
-              </View>
-              <View style={styles.beatProgress}>
-                <View
-                  style={[
-                    styles.beatProgressFill,
-                    { width: `${beatDuration > 0 ? (beatPosition / beatDuration) * 100 : 0}%` },
-                  ]}
-                />
-              </View>
-              <View style={styles.beatTime}>
+              
+              {/* Progress bar */}
+              <View style={styles.progressContainer}>
                 <Text style={styles.timeText}>{formatTime(beatPosition)}</Text>
+                <Slider
+                  style={styles.slider}
+                  minimumValue={0}
+                  maximumValue={beatDuration || 1}
+                  value={beatPosition}
+                  onSlidingStart={onSliderSlidingStart}
+                  onSlidingComplete={onSliderSlidingComplete}
+                  minimumTrackTintColor={COLORS.accent}
+                  maximumTrackTintColor={COLORS.background}
+                  thumbTintColor={COLORS.accent}
+                />
                 <Text style={styles.timeText}>{formatTime(beatDuration)}</Text>
               </View>
             </>
@@ -529,55 +663,6 @@ const handleShare = async () => {
             </TouchableOpacity>
           )}
         </View>
-
-        {/* Menu Modal */}
-<Modal visible={menuVisible} transparent animationType="fade">
-  <View style={styles.modalOverlay}>
-    <TouchableOpacity
-      style={{ flex: 1 }}
-      activeOpacity={1}
-      onPress={() => setMenuVisible(false)}
-    />
-    <View style={styles.menuContent}>
-      {currentSong.beatData && (
-        <TouchableOpacity
-          style={styles.menuItem}
-          onPress={async () => {
-            await removeBeat();
-            setMenuVisible(false);
-          }}
-        >
-          <Ionicons name="trash-outline" size={22} color={COLORS.red} />
-          <Text style={[styles.menuText, { color: COLORS.red }]}>Rimuovi Beat</Text>
-        </TouchableOpacity>
-      )}
-      <TouchableOpacity
-        style={styles.menuItem}
-        onPress={async () => {
-          setMenuVisible(false);
-          await new Promise(resolve => setTimeout(resolve, 500));
-          await pickBeat();
-        }}
-      >
-        <Ionicons name="musical-notes-outline" size={22} color={COLORS.text} />
-        <Text style={styles.menuText}>
-          {currentSong.beatData ? 'Cambia Beat' : 'Carica Beat'}
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.menuItem}
-        onPress={async () => {
-          setMenuVisible(false);
-          await new Promise(resolve => setTimeout(resolve, 500));
-          await handleShare();
-        }}
-      >
-        <Ionicons name="share-outline" size={22} color={COLORS.text} />
-        <Text style={styles.menuText}>Condividi testo</Text>
-      </TouchableOpacity>
-    </View>
-  </View>
-</Modal>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -688,65 +773,79 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.accent,
   },
+  // Spotify-style player
   beatPlayer: {
     backgroundColor: COLORS.secondary,
     padding: 16,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
   },
-  beatInfo: {
+  playerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
     marginBottom: 12,
   },
-  beatName: {
+  playerArt: {
+    marginRight: 12,
+  },
+  playerArtImage: {
+    width: 56,
+    height: 56,
+    borderRadius: 8,
+  },
+  playerArtPlaceholder: {
+    width: 56,
+    height: 56,
+    borderRadius: 8,
+    backgroundColor: COLORS.background,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  playerInfo: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
+  },
+  playerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
     color: COLORS.text,
   },
-  beatControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 24,
-    marginBottom: 12,
-  },
-  beatBtn: {
-    alignItems: 'center',
-  },
-  skipText: {
-    fontSize: 10,
+  playerSubtitle: {
+    fontSize: 13,
     color: COLORS.textSecondary,
     marginTop: 2,
   },
-  beatPlayBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  playerControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  skipBtn: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  playBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: COLORS.accent,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  beatProgress: {
-    height: 4,
-    backgroundColor: COLORS.background,
-    borderRadius: 2,
-    marginBottom: 8,
-  },
-  beatProgressFill: {
-    height: '100%',
-    backgroundColor: COLORS.accent,
-    borderRadius: 2,
-  },
-  beatTime: {
+  progressContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  slider: {
+    flex: 1,
+    height: 40,
   },
   timeText: {
     fontSize: 12,
     color: COLORS.textSecondary,
+    width: 40,
+    textAlign: 'center',
   },
   addBeatBtn: {
     flexDirection: 'row',
@@ -759,27 +858,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: COLORS.accent,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
-  },
-  menuContent: {
-    backgroundColor: COLORS.secondary,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 16,
-    paddingBottom: 32,
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    gap: 12,
-  },
-  menuText: {
-    fontSize: 16,
-    color: COLORS.text,
   },
 });
