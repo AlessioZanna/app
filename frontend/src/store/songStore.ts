@@ -51,6 +51,7 @@ export const useSongStore = create<SongStore>((set, get) => ({
   currentSong: null,
   loading: false,
   hasPin: false,
+  pinChecked: false,
 
   fetchSongs: async () => {
     set({ loading: true });
