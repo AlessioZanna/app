@@ -278,4 +278,21 @@ export const useSongStore = create<SongStore>((set, get) => ({
     }
     return false;
   },
+
+  resetPin: async (newPin: string, confirmPin: string) => {
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/pin/reset`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPin, confirmPin }),
+      });
+      if (response.ok) {
+        set({ hasPin: true });
+        return true;
+      }
+    } catch (error) {
+      console.error('Error resetting PIN:', error);
+    }
+    return false;
+  },
 }));
