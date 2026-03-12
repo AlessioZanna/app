@@ -11,6 +11,8 @@ import {
   Image,
   RefreshControl,
   Dimensions,
+  Platform,
+  ActionSheetIOS,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +31,8 @@ const COLORS = {
   green: '#4cd964',
 };
 
+type FilterType = 'all' | 'solo' | 'feat';
+
 export default function HomePage() {
   const router = useRouter();
   const { songs, fetchSongs, updateSong, deleteSong, loading, hasPin, checkPin, verifyPin } = useSongStore();
@@ -37,6 +41,9 @@ export default function HomePage() {
   const [pinInput, setPinInput] = useState('');
   const [selectedSongId, setSelectedSongId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<FilterType>('all');
+  const [actionModalVisible, setActionModalVisible] = useState(false);
+  const [selectedSong, setSelectedSong] = useState<any>(null);
 
   useEffect(() => {
     fetchSongs();
@@ -49,11 +56,22 @@ export default function HomePage() {
     setRefreshing(false);
   }, []);
 
-  const filteredSongs = songs.filter(
-    (song) =>
-      song.songName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      song.featuring.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Filtra le canzoni in base alla ricerca e al filtro selezionato
+  const filteredSongs = songs.filter((song) => {
+    const matchesSearch = song.songName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      song.featuring.toLowerCase().includes(searchQuery.toLowerCase());
+    
+    if (!matchesSearch) return false;
+    
+    switch (filter) {
+      case 'solo':
+        return !song.featuring || song.featuring.trim() === '';
+      case 'feat':
+        return song.featuring && song.featuring.trim() !== '';
+      default:
+        return true;
+    }
+  });
 
   const handleSongPress = async (song: any) => {
     if (song.locked) {
@@ -114,6 +132,36 @@ export default function HomePage() {
         },
       ]
     );
+  };
+
+  const showActionMenu = (song: any) => {
+    setSelectedSong(song);
+    
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: [
+            'Annulla',
+            'Modifica',
+            song.favorite ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti',
+            'Elimina canzone'
+          ],
+          cancelButtonIndex: 0,
+          destructiveButtonIndex: 3,
+        },
+        (buttonIndex) => {
+          if (buttonIndex === 1) {
+            router.push(`/edit/${song.id}`);
+          } else if (buttonIndex === 2) {
+            updateSong(song.id, { favorite: !song.favorite });
+          } else if (buttonIndex === 3) {
+            handleDelete(song.id);
+          }
+        }
+      );
+    } else {
+      setActionModalVisible(true);
+    }
   };
 
   const getStatusColor = (status: string) => {
@@ -179,10 +227,10 @@ export default function HomePage() {
           <Ionicons name={item.locked ? 'lock-closed' : 'lock-open'} size={16} color={COLORS.text} />
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.actionBtn, { backgroundColor: '#ff3b3033' }]}
-          onPress={() => handleDelete(item.id)}
+          style={styles.actionBtn}
+          onPress={() => showActionMenu(item)}
         >
-          <Ionicons name="trash" size={16} color="#ff3b30" />
+          <Ionicons name="ellipsis-horizontal" size={16} color={COLORS.text} />
         </TouchableOpacity>
       </View>
     </TouchableOpacity>
@@ -216,6 +264,28 @@ export default function HomePage() {
             <Ionicons name="close-circle" size={20} color={COLORS.textSecondary} />
           </TouchableOpacity>
         )}
+      </View>
+
+      {/* Filtri */}
+      <View style={styles.filterContainer}>
+        <TouchableOpacity
+          style={[styles.filterBtn, filter === 'all' && styles.filterBtnActive]}
+          onPress={() => setFilter('all')}
+        >
+          <Text style={[styles.filterText, filter === 'all' && styles.filterTextActive]}>Tutte</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.filterBtn, filter === 'solo' && styles.filterBtnActive]}
+          onPress={() => setFilter('solo')}
+        >
+          <Text style={[styles.filterText, filter === 'solo' && styles.filterTextActive]}>Da solo</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.filterBtn, filter === 'feat' && styles.filterBtnActive]}
+          onPress={() => setFilter('feat')}
+        >
+          <Text style={[styles.filterText, filter === 'feat' && styles.filterTextActive]}>Feat</Text>
+        </TouchableOpacity>
       </View>
 
       <FlatList
@@ -277,6 +347,50 @@ export default function HomePage() {
           </View>
         </View>
       </Modal>
+
+      {/* Action Modal (Android) */}
+      <Modal visible={actionModalVisible} transparent animationType="fade">
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setActionModalVisible(false)}
+        >
+          <View style={styles.actionMenuContent}>
+            <TouchableOpacity
+              style={styles.actionMenuItem}
+              onPress={() => {
+                setActionModalVisible(false);
+                if (selectedSong) router.push(`/edit/${selectedSong.id}`);
+              }}
+            >
+              <Ionicons name="create-outline" size={22} color={COLORS.text} />
+              <Text style={styles.actionMenuText}>Modifica</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.actionMenuItem}
+              onPress={() => {
+                setActionModalVisible(false);
+                if (selectedSong) updateSong(selectedSong.id, { favorite: !selectedSong.favorite });
+              }}
+            >
+              <Ionicons name={selectedSong?.favorite ? 'star' : 'star-outline'} size={22} color={COLORS.yellow} />
+              <Text style={styles.actionMenuText}>
+                {selectedSong?.favorite ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.actionMenuItem}
+              onPress={() => {
+                setActionModalVisible(false);
+                if (selectedSong) handleDelete(selectedSong.id);
+              }}
+            >
+              <Ionicons name="trash-outline" size={22} color={COLORS.red} />
+              <Text style={[styles.actionMenuText, { color: COLORS.red }]}>Elimina canzone</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -310,7 +424,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.secondary,
     marginHorizontal: 20,
-    marginBottom: 16,
+    marginBottom: 12,
     paddingHorizontal: 16,
     borderRadius: 12,
   },
@@ -322,6 +436,31 @@ const styles = StyleSheet.create({
     height: 48,
     color: COLORS.text,
     fontSize: 16,
+  },
+  filterContainer: {
+    flexDirection: 'row',
+    marginHorizontal: 20,
+    marginBottom: 16,
+    gap: 8,
+  },
+  filterBtn: {
+    flex: 1,
+    backgroundColor: COLORS.secondary,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  filterBtnActive: {
+    backgroundColor: COLORS.accent,
+  },
+  filterText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  filterTextActive: {
+    color: COLORS.text,
   },
   listContent: {
     paddingHorizontal: 20,
@@ -394,6 +533,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 36,
     borderRadius: 8,
+    backgroundColor: COLORS.background,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -487,6 +627,22 @@ const styles = StyleSheet.create({
   modalBtnText: {
     fontSize: 16,
     fontWeight: '600',
+    color: COLORS.text,
+  },
+  actionMenuContent: {
+    backgroundColor: COLORS.secondary,
+    borderRadius: 16,
+    padding: 8,
+    width: width - 48,
+  },
+  actionMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    gap: 12,
+  },
+  actionMenuText: {
+    fontSize: 16,
     color: COLORS.text,
   },
 });
