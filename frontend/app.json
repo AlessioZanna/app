@@ -3,6 +3,11 @@
     "name": "Music Notes",
     "slug": "music-notes",
     "version": "1.0.0",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "musicnotes",
@@ -12,8 +17,12 @@
       "supportsTablet": true,
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Record voice memos for your lyrics",
+<<<<<<< Updated upstream
         "NSPhotoLibraryUsageDescription": "Add cover images to songs",
         "UIBackgroundModes": ["audio"]
+=======
+        "NSPhotoLibraryUsageDescription": "Add cover images to songs"
+>>>>>>> Stashed changes
       },
       "bundleIdentifier": "com.anonymous.musicnotes"
     },

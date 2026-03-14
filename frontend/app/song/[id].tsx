@@ -66,12 +66,17 @@ export default function SongPage() {
   // Local state for smooth typing
   const [localParagraphContents, setLocalParagraphContents] = useState<{[key: string]: string}>({});
   const [localParagraphTitles, setLocalParagraphTitles] = useState<{[key: string]: string}>({});
+<<<<<<< Updated upstream
   const debounceTimers = useRef<{[key: string]: NodeJS.Timeout}>({});
   const titleDebounceTimers = useRef<{[key: string]: NodeJS.Timeout}>({});
   
   // Refs for focus management
   const contentRefs = useRef<{[key: string]: TextInput | null}>({});
   const titleRefs = useRef<{[key: string]: TextInput | null}>({});
+=======
+  const debounceTimers = useRef<{[key: string]: number | undefined}>({});
+const titleDebounceTimers = useRef<{[key: string]: number | undefined}>({});
+>>>>>>> Stashed changes
 
   useEffect(() => {
     if (id) {
