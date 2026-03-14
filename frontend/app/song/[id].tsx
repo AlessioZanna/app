@@ -21,6 +21,7 @@ import { Audio } from 'expo-av';
 import * as DocumentPicker from 'expo-document-picker';
 import Slider from '@react-native-community/slider';
 import { useSongStore, Paragraph } from '../../src/store/songStore';
+import { useAudioStore } from '../../src/store/audioStore';
 
 const { width } = Dimensions.get('window');
 const COLORS = {
@@ -38,18 +39,29 @@ export default function SongPage() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { currentSong, fetchSong, updateSong, addParagraph, updateParagraph, deleteParagraph, duplicateParagraph } = useSongStore();
+  
+  // Global audio store for beat
+  const {
+    beatSongId,
+    beatUri,
+    beatName: globalBeatName,
+    isPlaying: beatPlaying,
+    position: beatPosition,
+    duration: beatDuration,
+    isLoaded: beatLoaded,
+    loadBeat,
+    togglePlay: toggleBeatPlay,
+    skip: skipBeat,
+    seek: seekBeat,
+    unload: unloadBeat,
+  } = useAudioStore();
 
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [recordingParagraphId, setRecordingParagraphId] = useState<string | null>(null);
   const [playingParagraphId, setPlayingParagraphId] = useState<string | null>(null);
   const [sound, setSound] = useState<Audio.Sound | null>(null);
-  
-  // Beat player state
-  const [beatSound, setBeatSound] = useState<Audio.Sound | null>(null);
-  const [beatPlaying, setBeatPlaying] = useState(false);
-  const [beatPosition, setBeatPosition] = useState(0);
-  const [beatDuration, setBeatDuration] = useState(0);
   const [isSeeking, setIsSeeking] = useState(false);
+  const [sliderValue, setSliderValue] = useState(0);
   
   // Local state for smooth typing
   const [localParagraphContents, setLocalParagraphContents] = useState<{[key: string]: string}>({});
@@ -67,9 +79,9 @@ export default function SongPage() {
     }
     return () => {
       if (sound) sound.unloadAsync();
-      if (beatSound) beatSound.unloadAsync();
       Object.values(debounceTimers.current).forEach(timer => clearTimeout(timer));
       Object.values(titleDebounceTimers.current).forEach(timer => clearTimeout(timer));
+      // NON discarica il beat - lo lasciamo globale per il background playback
     };
   }, [id]);
 
@@ -94,78 +106,39 @@ export default function SongPage() {
     }
   }, [currentSong?.paragraphs]);
 
+  // Carica il beat se la canzone ha un beat e non è già caricato
   useEffect(() => {
-    if (currentSong?.beatData) {
-      loadBeat();
-    }
-  }, [currentSong?.beatData]);
-
-  const loadBeat = async () => {
-    if (!currentSong?.beatData) return;
-    try {
-      if (beatSound) {
-        await beatSound.unloadAsync();
+    if (currentSong?.beatData && id) {
+      // Carica solo se è un beat diverso
+      if (beatUri !== currentSong.beatData) {
+        loadBeat(
+          id,
+          currentSong.beatData,
+          currentSong.beatName || 'Beat',
+          currentSong.songName,
+          currentSong.imageData
+        );
       }
-      
-      // Configura audio per background playback
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        staysActiveInBackground: true,
-        playsInSilentModeIOS: true,
-        shouldDuckAndroid: true,
-        playThroughEarpieceAndroid: false,
-      });
-      
-      const { sound: newSound } = await Audio.Sound.createAsync(
-        { uri: currentSong.beatData },
-        { shouldPlay: false },
-        onBeatStatusUpdate
-      );
-      setBeatSound(newSound);
-    } catch (error) {
-      console.error('Error loading beat:', error);
     }
-  };
+  }, [currentSong?.beatData, id]);
 
-  const onBeatStatusUpdate = (status: any) => {
-    if (status.isLoaded && !isSeeking) {
-      setBeatPosition(status.positionMillis || 0);
-      setBeatDuration(status.durationMillis || 0);
-      setBeatPlaying(status.isPlaying || false);
+  // Sincronizza slider con posizione
+  useEffect(() => {
+    if (!isSeeking) {
+      setSliderValue(beatPosition);
     }
-  };
-
-  const toggleBeatPlay = async () => {
-    if (!beatSound) return;
-    try {
-      if (beatPlaying) {
-        await beatSound.pauseAsync();
-      } else {
-        await beatSound.playAsync();
-      }
-    } catch (error) {
-      console.error('Error toggling beat:', error);
-    }
-  };
-
-  const skipBeat = async (seconds: number) => {
-    if (!beatSound) return;
-    try {
-      const newPosition = Math.max(0, Math.min(beatPosition + seconds * 1000, beatDuration));
-      await beatSound.setPositionAsync(newPosition);
-    } catch (error) {
-      console.error('Error skipping beat:', error);
-    }
-  };
+  }, [beatPosition, isSeeking]);
 
   const onSliderSlidingStart = () => {
     setIsSeeking(true);
   };
 
+  const onSliderValueChange = (value: number) => {
+    setSliderValue(value);
+  };
+
   const onSliderSlidingComplete = async (value: number) => {
-    if (beatSound) {
-      await beatSound.setPositionAsync(value);
-    }
+    await seekBeat(value);
     setIsSeeking(false);
   };
 
@@ -182,6 +155,16 @@ export default function SongPage() {
           beatData: asset.uri,
           beatName: asset.name || 'Beat',
         });
+        // Carica il nuovo beat
+        if (currentSong) {
+          await loadBeat(
+            id!,
+            asset.uri,
+            asset.name || 'Beat',
+            currentSong.songName,
+            currentSong.imageData
+          );
+        }
       }
     } catch (error) {
       console.error('Error picking beat:', error);
@@ -190,10 +173,7 @@ export default function SongPage() {
   };
 
   const removeBeat = async () => {
-    if (beatSound) {
-      await beatSound.unloadAsync();
-      setBeatSound(null);
-    }
+    await unloadBeat();
     await updateSong(id!, { beatData: null, beatName: '' });
   };
 
@@ -304,6 +284,7 @@ export default function SongPage() {
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
+        staysActiveInBackground: true,
       });
       
       setRecording(null);
@@ -342,11 +323,13 @@ export default function SongPage() {
   const stopPlaying = async () => {
     if (sound) {
       await sound.stopAsync();
+      await sound.unloadAsync();
+      setSound(null);
       setPlayingParagraphId(null);
     }
   };
 
-  // Fix: delete recording with confirmation
+  // Fix: delete recording with confirmation - CORRECTED
   const handleRecordingPress = (paragraph: Paragraph) => {
     if (playingParagraphId === paragraph.id) {
       stopPlaying();
@@ -356,6 +339,11 @@ export default function SongPage() {
   };
 
   const handleRecordingLongPress = (paragraphId: string) => {
+    // Ferma la riproduzione se in corso
+    if (playingParagraphId === paragraphId) {
+      stopPlaying();
+    }
+    
     Alert.alert(
       'Elimina Registrazione',
       'Sei sicuro di voler eliminare questa registrazione?',
@@ -365,7 +353,15 @@ export default function SongPage() {
           text: 'Elimina',
           style: 'destructive',
           onPress: async () => {
-            await updateParagraph(id!, paragraphId, { recordingData: null });
+            try {
+              // Aggiorna il paragrafo con recordingData = null
+              await updateParagraph(id!, paragraphId, { recordingData: null });
+              // Forza refresh della canzone
+              await fetchSong(id!);
+            } catch (error) {
+              console.error('Error deleting recording:', error);
+              Alert.alert('Errore', 'Impossibile eliminare la registrazione');
+            }
           },
         },
       ]
@@ -476,6 +472,9 @@ export default function SongPage() {
     const seconds = totalSeconds % 60;
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   };
+
+  // Verifica se il beat corrente appartiene a questa canzone
+  const isCurrentSongBeat = beatSongId === id && beatLoaded;
 
   if (!currentSong) {
     return (
@@ -631,7 +630,7 @@ export default function SongPage() {
                     <Ionicons name="play-back" size={22} color={COLORS.text} />
                   </TouchableOpacity>
                   <TouchableOpacity onPress={toggleBeatPlay} style={styles.playBtn}>
-                    <Ionicons name={beatPlaying ? 'pause' : 'play'} size={28} color={COLORS.text} />
+                    <Ionicons name={beatPlaying && isCurrentSongBeat ? 'pause' : 'play'} size={28} color={COLORS.text} />
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => skipBeat(15)} style={styles.skipBtn}>
                     <Ionicons name="play-forward" size={22} color={COLORS.text} />
@@ -641,19 +640,20 @@ export default function SongPage() {
               
               {/* Progress bar */}
               <View style={styles.progressContainer}>
-                <Text style={styles.timeText}>{formatTime(beatPosition)}</Text>
+                <Text style={styles.timeText}>{formatTime(isCurrentSongBeat ? sliderValue : 0)}</Text>
                 <Slider
                   style={styles.slider}
                   minimumValue={0}
                   maximumValue={beatDuration || 1}
-                  value={beatPosition}
+                  value={isCurrentSongBeat ? sliderValue : 0}
                   onSlidingStart={onSliderSlidingStart}
+                  onValueChange={onSliderValueChange}
                   onSlidingComplete={onSliderSlidingComplete}
                   minimumTrackTintColor={COLORS.accent}
                   maximumTrackTintColor={COLORS.background}
                   thumbTintColor={COLORS.accent}
                 />
-                <Text style={styles.timeText}>{formatTime(beatDuration)}</Text>
+                <Text style={styles.timeText}>{formatTime(isCurrentSongBeat ? beatDuration : 0)}</Text>
               </View>
             </>
           ) : (
